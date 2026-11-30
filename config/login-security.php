@@ -19,11 +19,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | Every failed, throttled or blocked sign-in is kept in
-    | authentication_attempts. An IP or email with `suspicious_attempts`
-    | failures inside `suspicious_window_minutes` is suspicious
-    | (SuspiciousActivityReport); an IP with `block_attempts` inside
+    | authentication_attempts. An IP with `block_attempts` inside
     | `block_window_minutes` is blocked automatically for
-    | `block_duration_minutes`.
+    | `block_duration_minutes`. Lists and reports for an admin page are the
+    | app's own queries on the models.
     |
     | An IP an account never signed in from (Contracts\SignInHistory) is held
     | tighter for that account: `new_ip_login_attempts_per_minute` (for the
@@ -39,9 +38,6 @@ return [
     // account is not refused and no alert is raised — as if the package were
     // not installed. The stored history stays readable.
     'enabled' => (bool) env('SECURITY_ENABLED', true),
-
-    'suspicious_attempts'       => (int) env('SECURITY_SUSPICIOUS_ATTEMPTS', 3),
-    'suspicious_window_minutes' => (int) env('SECURITY_SUSPICIOUS_WINDOW_MINUTES', 15),
 
     'block_attempts'         => (int) env('SECURITY_BLOCK_ATTEMPTS', 10),
     'block_window_minutes'   => (int) env('SECURITY_BLOCK_WINDOW_MINUTES', 60),
@@ -108,6 +104,27 @@ return [
     // Faster than `max_speed_kmh` since the previous sign-in, over at least
     // `min_distance_km`: the minimum distance absorbs city-level
     // inaccuracy of free geolocation databases.
+    // Automatic responses to a suspicious sign-in, all off by default: the
+    // lowest risk level (`medium` or `high`) that gets each one, or null.
+    // A refused sign-in does not log the user in (403 `sign_in_refused`,
+    // or back to the form). Setting a block refuses the sign-in too. The
+    // events (SuspiciousSignInDetected, SuspiciousSignInRefused,
+    // AccessBlocked) fire either way; notifying anyone is the app's job.
+    'suspicious_sign_in_responses' => [
+        'refuse_from'               => null,
+        'block_ip_from'             => null,
+        'block_account_from'        => null,
+        'ip_block_duration_minutes' => 60 * 24,
+    ],
+
+    // What DenySignIn ("this wasn't me", wired by the app) does besides
+    // marking the sign-in denied and dispatching SignInDenied.
+    'denied_sign_in_responses' => [
+        'block_ip'                  => false,
+        'block_account'             => false,
+        'ip_block_duration_minutes' => 60 * 24,
+    ],
+
     'impossible_travel' => [
         'max_speed_kmh'   => 900,
         'min_distance_km' => 300,

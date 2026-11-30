@@ -6,6 +6,7 @@ use Fynduck\LoginSecurity\Contracts\GeoLocator;
 use Fynduck\LoginSecurity\Contracts\SignInCheck;
 use Fynduck\LoginSecurity\Enums\RiskLevel;
 use Fynduck\LoginSecurity\Events\SuspiciousSignInDetected;
+use Fynduck\LoginSecurity\Exceptions\SignInRefused;
 use Fynduck\LoginSecurity\Models\SignIn;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
@@ -16,8 +17,9 @@ use function donatj\UserAgent\parse_user_agent;
 /**
  * Records a successful sign-in in sign_ins with its device and location,
  * runs the checks in login-security.sign_in_checks against the account's
- * earlier sign-ins, and dispatches SuspiciousSignInDetected from `medium`
- * risk up. Called by Listeners\RecordSignIn on Laravel's Login event, or by
+ * earlier sign-ins, dispatches SuspiciousSignInDetected from `medium` risk
+ * up, and applies the configured responses (SuspiciousSignInResponses),
+ * which may refuse the sign-in. Called by Listeners\RecordSignIn on Laravel's Login event, or by
  * an app with its own sign-in after a fresh sign-in (not on a token refresh).
  */
 class SignInRecorder
@@ -27,10 +29,13 @@ class SignInRecorder
     public function __construct(
         private readonly Container $container,
         private readonly GeoLocator $geoLocator,
+        private readonly SuspiciousSignInResponses $suspiciousSignInResponses,
     ) {}
 
     /**
      * Null while login-security.enabled is off.
+     *
+     * @throws SignInRefused when a configured response refuses the sign-in
      */
     public function record(Authenticatable $user, Request $request): ?SignIn
     {
@@ -71,6 +76,7 @@ class SignInRecorder
 
         if ($signIn->risk_level->isSuspicious()) {
             SuspiciousSignInDetected::dispatch($signIn);
+            $this->suspiciousSignInResponses->respond($signIn, $user);
         }
 
         return $signIn;
