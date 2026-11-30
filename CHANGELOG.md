@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.2.1
+
+### Fixed
+- `EnsureIpIsNotBlocked` answered every request with JSON, which a Breeze, Inertia or Blade app can't show. It now throws `Exceptions\IpBlocked` (an HTTP 403), answered the way the request expects:
+  - an API call gets JSON 403 `ip_blocked`, as before;
+  - a form submission goes back to the form with the message on `email`;
+  - a page view gets the app's 403 error page.
+- `RecordFailedAuthentication` records a blocked form submission as `blocked`, even when it is answered with a redirect.
+
+## v0.2.0 (2026-11-30)
 
 ### Added
 - Successful sign-ins are recorded in a new `sign_ins` table (migration `create_sign_ins_table`), with the device, country, city and coordinates.
