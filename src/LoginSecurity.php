@@ -4,6 +4,7 @@ namespace Fynduck\LoginSecurity;
 
 use Fynduck\LoginSecurity\Models\AccessBlock;
 use Fynduck\LoginSecurity\Models\AuthenticationAttempt;
+use Fynduck\LoginSecurity\Models\SignIn;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -40,6 +41,14 @@ final class LoginSecurity
     public static function authenticationAttemptModel(): string
     {
         return config('login-security.models.authentication_attempt', AuthenticationAttempt::class);
+    }
+
+    /**
+     * @return class-string<SignIn>
+     */
+    public static function signInModel(): string
+    {
+        return config('login-security.models.sign_in', SignIn::class);
     }
 
     /**

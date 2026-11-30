@@ -20,11 +20,14 @@
     ],
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^13.0"
+        "laravel/framework": "^13.0",
+        "geoip2/geoip2": "^3.5",
+        "donatj/phpuseragentparser": "^1.12"
     },
     "require-dev": {
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^12.5"
+        "phpunit/phpunit": "^12.5",
+        "laravel/pint": "^1.27"
     },
     "autoload": {
         "psr-4": {
@@ -45,6 +48,8 @@
     },
     "minimum-stability": "stable",
     "scripts": {
-        "test": "phpunit"
+        "test": "phpunit",
+        "lint": "pint",
+        "lint:check": "pint --test"
     }
 }
