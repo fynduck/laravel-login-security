@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 trait SignInScopes
 {
     /**
-     * The account's sign-ins before the given one that the owner did not
-     * deny: what a new device, IP or country is measured against.
+     * The account's sign-ins before the given one that were neither refused
+     * nor denied: what a new device, IP or country is measured against.
      *
      * @param  Builder<static>  $query
      */
@@ -22,6 +22,7 @@ trait SignInScopes
             ->where('user_id', $signIn->user_id)
             ->whereKeyNot($signIn->getKey())
             ->where('created_at', '<=', $signIn->created_at)
+            ->whereNull('refused_at')
             ->whereNull('denied_at');
     }
 }

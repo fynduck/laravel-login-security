@@ -12,6 +12,9 @@ return [
     'new_ip_address'             => 'New IP address: :ip.',
     'new_country'                => 'New country: :country.',
     'impossible_travel'          => ':distance km from the previous sign-in (:from) in :minutes minutes.',
+    'sign_in_refused'            => 'This sign-in was refused because it looked suspicious. Contact an administrator if it was you.',
+    'suspicious_sign_in_block'   => 'Suspicious sign-in (:level): :reasons',
+    'denied_sign_in_block'       => 'Sign-in reported as not the account owner.',
     'unknown_target'             => 'No account uses :target, and it is not an IP address.',
 
 ];

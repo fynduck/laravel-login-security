@@ -28,4 +28,24 @@ enum RiskLevel: string
     {
         return $this !== self::Low;
     }
+
+    /**
+     * Whether this level reaches the given one; a null or unknown level
+     * (a response switched off) is never reached.
+     */
+    public function reaches(self|string|null $level): bool
+    {
+        $level = is_string($level) ? self::tryFrom($level) : $level;
+
+        return $level !== null && $this->rank() >= $level->rank();
+    }
+
+    private function rank(): int
+    {
+        return match ($this) {
+            self::Low    => 0,
+            self::Medium => 1,
+            self::High   => 2,
+        };
+    }
 }

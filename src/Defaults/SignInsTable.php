@@ -7,7 +7,8 @@ use Fynduck\LoginSecurity\LoginSecurity;
 
 /**
  * The default sign-in history: the package's sign_ins table. An IP the
- * account has a recorded, non-denied sign-in from is known to it.
+ * account has a recorded sign-in from, neither refused nor denied, is known
+ * to it.
  */
 class SignInsTable implements SignInHistory
 {
@@ -18,6 +19,7 @@ class SignInsTable implements SignInHistory
 
         return LoginSecurity::signInModel()::query()
             ->where('ip_address', $ipAddress)
+            ->whereNull('refused_at')
             ->whereNull('denied_at')
             ->whereIn('user_id', $userModel::query()->select($user->getKeyName())->where('email', $email))
             ->exists();
@@ -28,6 +30,7 @@ class SignInsTable implements SignInHistory
         return LoginSecurity::signInModel()::query()
             ->where('user_id', $userId)
             ->where('ip_address', $ipAddress)
+            ->whereNull('refused_at')
             ->whereNull('denied_at')
             ->exists();
     }

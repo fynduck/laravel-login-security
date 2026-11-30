@@ -4,7 +4,7 @@ Failed sign-in recording, brute-force detection and IP/account blocks for Larave
 
 The package records every failed, throttled or blocked sign-in. It blocks an IP that keeps guessing, and it lets an admin block an IP or an account. It also records every successful sign-in, and flags one from a new device, IP address or country, or from too far away to have travelled since the last one. It sends no mail and revokes no session. When a block is set, it dispatches an `AccessBlocked` event, and your app decides what to do with it.
 
-It is extra security. Your app wires it in at a few known places, and removing it means undoing exactly those (see "Removing it").
+It is extra security, and it only provides the mechanics: recording, scoring, blocking and refusing, set in config, with an event for everything. It sends no email and has no views, routes or admin lists. Your app builds those on the events and the models, in its own style, and wires the package in at a few known places. Removing it means undoing exactly those (see "Removing it").
 
 Requires PHP 8.2+ and Laravel 12 or 13 (Laravel 13 needs PHP 8.3+). Tested on PHP 8.2–8.5.
 
@@ -16,7 +16,7 @@ MIT licensed (see [LICENSE](LICENSE)).
 - [Middleware](#middleware)
 - [Standard Laravel sign-in](#standard-laravel-sign-in)
 - [Your own sign-in (an API, JWT)](#your-own-sign-in-an-api-jwt)
-- [Suspicious sign-ins](#suspicious-sign-ins)
+- [Suspicious sign-ins](#suspicious-sign-ins), [Responses](#responses), ["This wasn't me"](#this-wasnt-me)
 - [Turning it off](#turning-it-off)
 - [Removing it](#removing-it)
 - [Configuration](#configuration)
@@ -201,6 +201,57 @@ From `medium` up, the package dispatches `Events\SuspiciousSignInDetected`; `$ev
 
 **Recording.** A sign-in through a guard is recorded from Laravel's `Login` event (`record_sign_ins`, on by default). Sessions restored from the "remember me" cookie are skipped. An app with its own sign-in calls `SignInRecorder::record($user, $request)` (see [Your own sign-in](#your-own-sign-in-an-api-jwt)).
 
+### Responses
+
+What happens to a suspicious sign-in is set in `login-security.suspicious_sign_in_responses`. Each response takes the lowest risk level that gets it (`'medium'` or `'high'`), or `null` for off. All are off by default, so out of the box a suspicious sign-in is only scored and announced.
+
+| Key | Response |
+|---|---|
+| `refuse_from` | The sign-in is refused: the user is not logged in. A JSON request gets 403 `{"code": "sign_in_refused"}`; a form goes back with the message on `email` (`Exceptions\SignInRefused`). |
+| `block_ip_from` | The IP gets an automatic block for `ip_block_duration_minutes` (not an allowlisted IP). |
+| `block_account_from` | The account gets an automatic block until an admin lifts it. Careful: a real owner on a trip gets locked out. |
+
+Setting a block also refuses this sign-in, so a user who is blocked now doesn't get in this one time. A refused sign-in is stored with `refused_at`, and its device, IP and country never count as known afterwards.
+
+**Events:**
+- `SuspiciousSignInDetected` is dispatched first, from `medium` up.
+- `AccessBlocked` follows for each block.
+- `SuspiciousSignInRefused` is dispatched just before the refusal.
+
+Sending an email, alerting admins or signing other sessions out is your listeners' job.
+
+### "This wasn't me"
+
+`Actions\DenySignIn::deny($signIn)` records that the owner did not sign in:
+- it sets `denied_at`, so that device, IP and country are never treated as known;
+- it blocks the IP and/or the account if `denied_sign_in_responses` says so;
+- it dispatches `SignInDenied`.
+
+Calling it twice changes nothing.
+
+How the owner says it is your app's: a signed link in your own email, or a button on an account page. For example:
+
+```php
+// Your listener: your notification, your template.
+Event::listen(SuspiciousSignInDetected::class, function (SuspiciousSignInDetected $event): void {
+    $denyUrl = URL::temporarySignedRoute('sign-ins.deny', now()->addDays(7), ['signIn' => $event->signIn]);
+
+    $event->signIn->user->notify(new NewSignInNotification($event->signIn, $denyUrl));
+});
+
+// Your route.
+Route::get('/sign-ins/{signIn}/deny', function (SignIn $signIn, DenySignIn $denySignIn) {
+    $denySignIn->deny($signIn);
+
+    return redirect('/account/security')->with('status', 'We signed that device out. Please change your password.');
+})->middleware('signed')->name('sign-ins.deny');
+
+// Your reaction.
+Event::listen(SignInDenied::class, fn (SignInDenied $event) => /* sign the account out everywhere */ null);
+```
+
+If you show a location from DB-IP in an email or page, add its credit there (see [Geolocation](#geolocation)).
+
 **Your own check:** implement `Fynduck\LoginSecurity\Contracts\SignInCheck`, whose `evaluate(SignIn $signIn)` returns a reason or `null`, and add it to `login-security.sign_in_checks` with its score. `SignIn::query()->earlierThan($signIn)` gives the account's earlier, non-denied sign-ins.
 
 ### Geolocation
@@ -263,6 +314,10 @@ Undo each step of "Add it to your project", then remove the package:
 | `sign_in_checks` | — | the four checks | Check class => score (see [Suspicious sign-ins](#suspicious-sign-ins)). |
 | `risk_levels.medium`, `risk_levels.high` | — | `25`, `70` | The lowest score of each risk level. |
 | `impossible_travel.max_speed_kmh`, `impossible_travel.min_distance_km` | — | `900`, `300` | When travel counts as impossible. |
+| `suspicious_sign_in_responses.refuse_from`, `.block_ip_from`, `.block_account_from` | — | `null` (off) | The lowest risk level (`medium`, `high`) that gets each response (see [Responses](#responses)). |
+| `suspicious_sign_in_responses.ip_block_duration_minutes` | — | `1440` | How long such an IP block lasts. |
+| `denied_sign_in_responses.block_ip`, `.block_account` | — | `false` | What `DenySignIn` also blocks. |
+| `denied_sign_in_responses.ip_block_duration_minutes` | — | `1440` | How long that IP block lasts. |
 | `rules` | — | the three rules | Detection rules, in order (see [Detection rules](#detection-rules)). |
 | `ignored_types` | — | `[]` | Attempt types that are recorded but never count as guesses. |
 | `record_auth_events` | — | `true` | Record Laravel's `Failed` and `Lockout` events. |
@@ -271,12 +326,10 @@ Undo each step of "Add it to your project", then remove the package:
 | `user_key_type` | — | `ulid` | `ulid`, `uuid` or `id`: the user key columns of the published migrations. |
 | `tables.access_blocks`, `tables.authentication_attempts`, `tables.sign_ins` | — | the same names | Table names. |
 
-Three keys are not read by the package. They are there for your app:
+One key is not read by the package. It is there for your app:
 
 | Key | Env | Default | For |
 |---|---|---|---|
-| `suspicious_attempts` | `SECURITY_SUSPICIOUS_ATTEMPTS` | `3` | The threshold to pass to `SuspiciousActivityReport` on an admin page. |
-| `suspicious_window_minutes` | `SECURITY_SUSPICIOUS_WINDOW_MINUTES` | `15` | Its time window. |
 | `new_ip_login_attempts_per_minute` | `SECURITY_NEW_IP_LOGIN_ATTEMPTS_PER_MINUTE` | `3` | A tighter login rate limit for an IP the account never signed in from, if your rate limiter asks `SignInHistory`. |
 
 ## Detection rules
@@ -319,7 +372,12 @@ public array $bindings = [
 
 ## Events
 
-`Fynduck\LoginSecurity\Events\SuspiciousSignInDetected` is dispatched for a `medium` or `high` sign-in (see [Suspicious sign-ins](#suspicious-sign-ins)).
+| Event | When |
+|---|---|
+| `Events\SuspiciousSignInDetected` | a sign-in scored `medium` or `high` (see [Suspicious sign-ins](#suspicious-sign-ins)) |
+| `Events\SuspiciousSignInRefused` | a configured response refused it (see [Responses](#responses)) |
+| `Events\SignInDenied` | the owner said it was not them (`DenySignIn`) |
+| `Events\AccessBlocked` | any block, automatic or manual (below) |
 
 `Fynduck\LoginSecurity\Events\AccessBlocked` is dispatched for every block, automatic or manual, inside the transaction that writes it. A listener that throws therefore rolls the block back. Typical listeners:
 
@@ -332,7 +390,6 @@ public array $bindings = [
 - **Enforced:** an IP block by `EnsureIpIsNotBlocked`; an account block on `Validated`, or wherever you call `$user->isBlocked()`.
 - **Lifted:** `$accessBlock->unblock($admin)`. Lifting closes the row rather than deleting it, so the table keeps the history of every block. `$accessBlock->status()` is `active`, `expired` or `unblocked`.
 - **Locked out:** `php artisan security:unblock <ip|email>` lifts every active block on an IP or an account, for an admin who has blocked themselves.
-- **Report:** `SuspiciousActivityReport::byIpAddress($since, $threshold)` and `byEmail($since, $threshold)` list the IPs and addresses with many failures, each marked `blocked` or `suspicious`, for an admin page.
 
 ## Models and pruning
 

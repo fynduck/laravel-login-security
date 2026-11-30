@@ -30,12 +30,12 @@ class BlockAccess
         ]);
     }
 
-    public function blockUser(Authenticatable $user, ?string $reason = null, ?Authenticatable $blockedBy = null, ?CarbonInterface $expiresAt = null): AccessBlock
+    public function blockUser(Authenticatable $user, ?string $reason = null, ?Authenticatable $blockedBy = null, ?CarbonInterface $expiresAt = null, AccessBlockSource $source = AccessBlockSource::Manual): AccessBlock
     {
         return $this->block([
             'type'       => AccessBlockType::User,
             'user_id'    => $user->getAuthIdentifier(),
-            'source'     => AccessBlockSource::Manual,
+            'source'     => $source,
             'reason'     => $reason,
             'blocked_by' => $blockedBy?->getAuthIdentifier(),
             'expires_at' => $expiresAt,

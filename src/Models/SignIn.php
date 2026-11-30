@@ -13,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One successful sign-in (SignInRecorder): the device and location it came
  * from, and how suspicious it was compared with the account's earlier
- * sign-ins (`risk_score`, `risk_level`, `reasons`). `denied_at` is set when
- * the owner said it was not them; a denied sign-in is never used as a known
- * device, IP or country afterwards.
+ * sign-ins (`risk_score`, `risk_level`, `reasons`). `refused_at` is set when
+ * a configured response refused it, `denied_at` when the owner said it was
+ * not them (DenySignIn). Neither is ever used as a known device, IP or
+ * country afterwards.
  */
 class SignIn extends Model
 {
@@ -37,7 +38,7 @@ class SignIn extends Model
         'risk_score',
         'risk_level',
         'reasons',
-        'notified_at',
+        'refused_at',
         'denied_at',
     ];
 
@@ -47,13 +48,13 @@ class SignIn extends Model
     protected function casts(): array
     {
         return [
-            'latitude'    => 'float',
-            'longitude'   => 'float',
-            'risk_score'  => 'integer',
-            'risk_level'  => RiskLevel::class,
-            'reasons'     => 'array',
-            'notified_at' => 'datetime',
-            'denied_at'   => 'datetime',
+            'latitude'   => 'float',
+            'longitude'  => 'float',
+            'risk_score' => 'integer',
+            'risk_level' => RiskLevel::class,
+            'reasons'    => 'array',
+            'refused_at' => 'datetime',
+            'denied_at'  => 'datetime',
         ];
     }
 

@@ -27,7 +27,7 @@ return new class extends Migration {
             $table->unsignedTinyInteger('risk_score')->default(0);
             $table->string('risk_level', 16)->default('low');
             $table->json('reasons')->nullable();
-            $table->timestamp('notified_at')->nullable();
+            $table->timestamp('refused_at')->nullable();
             $table->timestamp('denied_at')->nullable();
             $table->timestamp('created_at');
 

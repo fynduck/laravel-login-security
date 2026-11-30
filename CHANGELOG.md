@@ -9,8 +9,15 @@
 - Geolocation from a local `.mmdb` city database (DB-IP City Lite, MaxMind GeoLite2/GeoIP2), set with `SECURITY_GEOLOCATION_DATABASE`.
 - `SignInRecorder::record()` for apps with their own sign-in, and a listener on Laravel's `Login` event (`record_sign_ins`).
 - Pint (`composer lint`), also run in CI.
+- Responses to a suspicious sign-in in `suspicious_sign_in_responses`, all off by default: refuse it (`Exceptions\SignInRefused`, 403 `sign_in_refused`), block the IP, or block the account, each from a risk level. Setting a block also refuses the sign-in. Refused sign-ins get `refused_at`.
+- `Actions\DenySignIn` for "this wasn't me", with `denied_sign_in_responses` (block the IP and/or the account).
+- Events `SuspiciousSignInRefused` and `SignInDenied`.
+- `BlockAccess::blockUser()` takes an optional `$source` (default `Manual`).
 
 - Support for PHP 8.2 and Laravel 12, besides PHP 8.3+ and Laravel 13. CI tests PHP 8.2–8.5 against Laravel 12 and 13. Laravel 11 is not supported: every Laravel 11 release has open security advisories, so Composer refuses to install it.
+
+### Removed
+- `SuspiciousActivityReport`, and the `suspicious_attempts` / `suspicious_window_minutes` config keys. The package has no admin lists; build your report as queries on `AuthenticationAttempt` and `AccessBlock` in your app.
 
 ### Changed
 - The default `SignInHistory` is now `SignInsTable`, the recorded sign-ins. It used to be `EveryIpIsNew`, which treats every IP as new; bind that if you prefer the old behaviour.
