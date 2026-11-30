@@ -3,6 +3,8 @@
 namespace Fynduck\LoginSecurity;
 
 use Fynduck\LoginSecurity\Enums\AuthenticationAttemptOutcome;
+use Fynduck\LoginSecurity\Exceptions\AccountBlocked;
+use Fynduck\LoginSecurity\Exceptions\IpBlocked;
 use Fynduck\LoginSecurity\Models\AuthenticationAttempt;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,12 +27,13 @@ class AuthenticationAttemptRecorder
     public function recordResponse(Request $request, Response $response, string $type, array $subject, string $defaultReason = 'invalid_credentials'): ?AuthenticationAttempt
     {
         $code = $this->errorCode($response);
+        $blockCode = $this->blockCode($response, $code);
 
         [$outcome, $reason] = match (true) {
-            $response->getStatusCode() === Response::HTTP_UNAUTHORIZED                                                          => [AuthenticationAttemptOutcome::Failed, $code ?? $defaultReason],
-            $response->getStatusCode() === Response::HTTP_TOO_MANY_REQUESTS                                                     => [AuthenticationAttemptOutcome::Throttled, 'too_many_requests'],
-            $response->getStatusCode() === Response::HTTP_FORBIDDEN && in_array($code, ['ip_blocked', 'account_blocked'], true) => [AuthenticationAttemptOutcome::Blocked, $code],
-            default                                                                                                             => [null, null],
+            $response->getStatusCode() === Response::HTTP_UNAUTHORIZED      => [AuthenticationAttemptOutcome::Failed, $code ?? $defaultReason],
+            $response->getStatusCode() === Response::HTTP_TOO_MANY_REQUESTS => [AuthenticationAttemptOutcome::Throttled, 'too_many_requests'],
+            $blockCode !== null                                             => [AuthenticationAttemptOutcome::Blocked, $blockCode],
+            default                                                         => [null, null],
         };
 
         if ($outcome === null) {
@@ -71,6 +74,23 @@ class AuthenticationAttemptRecorder
         }
 
         return $attempt;
+    }
+
+    /**
+     * `ip_blocked` or `account_blocked`: from a 403 JSON answer, or from the
+     * exception behind the response, so a form submission answered with a
+     * redirect back (Exceptions\IpBlocked, AccountBlocked) counts too.
+     */
+    private function blockCode(Response $response, ?string $code): ?string
+    {
+        $exception = property_exists($response, 'exception') ? $response->exception : null;
+
+        return match (true) {
+            $exception instanceof IpBlocked                                                                                     => IpBlocked::CODE,
+            $exception instanceof AccountBlocked                                                                                => 'account_blocked',
+            $response->getStatusCode() === Response::HTTP_FORBIDDEN && in_array($code, ['ip_blocked', 'account_blocked'], true) => $code,
+            default                                                                                                             => null,
+        };
     }
 
     private function errorCode(Response $response): ?string

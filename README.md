@@ -97,7 +97,7 @@ The package has two middleware. Use the classes directly on routes or groups; yo
 
 | Middleware | Does |
 |---|---|
-| `Fynduck\LoginSecurity\Http\Middleware\EnsureIpIsNotBlocked` | Answers a blocked IP with 403 `{"code": "ip_blocked"}`. |
+| `Fynduck\LoginSecurity\Http\Middleware\EnsureIpIsNotBlocked` | Turns a blocked IP away with `Exceptions\IpBlocked`, an HTTP 403 (see below). |
 | `Fynduck\LoginSecurity\Http\Middleware\RecordFailedAuthentication` | Records a failed sign-in from the route's response, for a sign-in that does not use a guard (see [Your own sign-in](#your-own-sign-in-an-api-jwt)). |
 
 ```php
@@ -106,6 +106,41 @@ use Fynduck\LoginSecurity\Http\Middleware\RecordFailedAuthentication;
 
 Route::post('/login', [AuthenticatedSessionController::class, 'store'])
     ->middleware([EnsureIpIsNotBlocked::class, 'throttle:login']);
+```
+
+A blocked IP gets `Exceptions\IpBlocked`, answered the way the request expects:
+
+| Request | Answer |
+|---|---|
+| API call (`$request->expectsJson()`) | 403 `{"message": "…", "code": "ip_blocked"}` |
+| Form submission (Blade, Breeze, an Inertia form) | back to the form with the message on `email`, as a validation error |
+| Page view (GET) | your app's 403 error page: `resources/views/errors/403.blade.php`, or what your exception handler renders |
+
+With **Breeze and Inertia**, put it on both the form page and its submission, so a blocked visitor sees why:
+
+```php
+Route::get('login', [AuthenticatedSessionController::class, 'create'])
+    ->middleware(EnsureIpIsNotBlocked::class)
+    ->name('login');
+
+Route::post('login', [AuthenticatedSessionController::class, 'store'])
+    ->middleware(EnsureIpIsNotBlocked::class);
+```
+
+An Inertia app shows its own error page for the GET through its exception handler. See Inertia's "Error handling" docs; `IpBlocked` is an `HttpException` with status 403:
+
+```php
+->withExceptions(function (Exceptions $exceptions): void {
+    $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
+        if ($exception instanceof IpBlocked && ! $request->expectsJson()) {
+            return Inertia::render('Error', ['status' => 403, 'message' => $exception->getMessage()])
+                ->toResponse($request)
+                ->setStatusCode(403);
+        }
+
+        return $response;
+    });
+})
 ```
 
 To turn blocked IPs away from the whole site, add it to a group in `bootstrap/app.php`:
