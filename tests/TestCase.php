@@ -18,7 +18,7 @@ abstract class TestCase extends Orchestra
 {
     use RefreshDatabase;
 
-    protected const string ATTACKER_IP = '203.0.113.9';
+    protected const ATTACKER_IP = '203.0.113.9';
 
     protected function getPackageProviders($app): array
     {

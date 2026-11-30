@@ -3,7 +3,6 @@
 namespace Fynduck\LoginSecurity\Models\Concerns;
 
 use Fynduck\LoginSecurity\Models\SignIn;
-use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -17,8 +16,7 @@ trait SignInScopes
      *
      * @param  Builder<static>  $query
      */
-    #[Scope]
-    protected function earlierThan(Builder $query, SignIn $signIn): void
+    public function scopeEarlierThan(Builder $query, SignIn $signIn): void
     {
         $query
             ->where('user_id', $signIn->user_id)

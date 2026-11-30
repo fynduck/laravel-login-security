@@ -6,7 +6,7 @@ The package records every failed, throttled or blocked sign-in. It blocks an IP 
 
 It is extra security. Your app wires it in at a few known places, and removing it means undoing exactly those (see "Removing it").
 
-Requires PHP 8.3+ and Laravel 13.
+Requires PHP 8.2+ and Laravel 12 or 13 (Laravel 13 needs PHP 8.3+). Tested on PHP 8.2–8.5.
 
 MIT licensed (see [LICENSE](LICENSE)).
 
