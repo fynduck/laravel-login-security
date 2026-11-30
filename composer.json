@@ -1,0 +1,50 @@
+{
+    "name": "fynduck/laravel-login-security",
+    "description": "Failed sign-in recording, brute-force detection and IP/account blocks for Laravel",
+    "type": "library",
+    "keywords": [
+        "laravel",
+        "security",
+        "brute-force",
+        "login",
+        "authentication",
+        "ip-block"
+    ],
+    "homepage": "https://github.com/fynduck/laravel-login-security",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Stanislav",
+            "email": "stason.k12@gmail.com"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Fynduck\\LoginSecurity\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Fynduck\\LoginSecurity\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Fynduck\\LoginSecurity\\LoginSecurityServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "scripts": {
+        "test": "phpunit"
+    }
+}

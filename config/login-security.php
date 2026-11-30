@@ -1,0 +1,97 @@
+<?php
+
+use Fynduck\LoginSecurity\Models\AccessBlock;
+use Fynduck\LoginSecurity\Models\AuthenticationAttempt;
+use Fynduck\LoginSecurity\Rules\AccountOnAlert;
+use Fynduck\LoginSecurity\Rules\NewIpGuessingPassword;
+use Fynduck\LoginSecurity\Rules\TooManyFailuresFromIp;
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Failed sign-ins
+    |--------------------------------------------------------------------------
+    |
+    | Every failed, throttled or blocked sign-in is kept in
+    | authentication_attempts. An IP or email with `suspicious_attempts`
+    | failures inside `suspicious_window_minutes` is suspicious
+    | (SuspiciousActivityReport); an IP with `block_attempts` inside
+    | `block_window_minutes` is blocked automatically for
+    | `block_duration_minutes`.
+    |
+    | An IP an account never signed in from (Contracts\SignInHistory) is held
+    | tighter for that account: `new_ip_login_attempts_per_minute` (for the
+    | app's own rate limiter), and `new_ip_block_attempts` wrong passwords
+    | inside `block_window_minutes` block it for
+    | `new_ip_block_duration_minutes` and put the account on alert for as
+    | long: one wrong password from any other IP then blocks that IP for
+    | `account_alert_block_duration_minutes`.
+    |
+    */
+
+    // Off: nothing is recorded, no IP is turned away or blocked, a blocked
+    // account is not refused and no alert is raised — as if the package were
+    // not installed. The stored history stays readable.
+    'enabled' => (bool) env('SECURITY_ENABLED', true),
+
+    'suspicious_attempts'       => (int) env('SECURITY_SUSPICIOUS_ATTEMPTS', 3),
+    'suspicious_window_minutes' => (int) env('SECURITY_SUSPICIOUS_WINDOW_MINUTES', 15),
+
+    'block_attempts'         => (int) env('SECURITY_BLOCK_ATTEMPTS', 10),
+    'block_window_minutes'   => (int) env('SECURITY_BLOCK_WINDOW_MINUTES', 60),
+    'block_duration_minutes' => (int) env('SECURITY_BLOCK_DURATION_MINUTES', 60 * 24),
+
+    'new_ip_login_attempts_per_minute'     => (int) env('SECURITY_NEW_IP_LOGIN_ATTEMPTS_PER_MINUTE', 3),
+    'new_ip_block_attempts'                => (int) env('SECURITY_NEW_IP_BLOCK_ATTEMPTS', 5),
+    'new_ip_block_duration_minutes'        => (int) env('SECURITY_NEW_IP_BLOCK_DURATION_MINUTES', 60),
+    'account_alert_block_duration_minutes' => (int) env('SECURITY_ACCOUNT_ALERT_BLOCK_DURATION_MINUTES', 60 * 3),
+
+    // BruteForceDetector's rules, in order: the first one an IP breaks
+    // blocks it (Contracts\DetectionRule).
+    'rules' => [
+        TooManyFailuresFromIp::class,
+        AccountOnAlert::class,
+        NewIpGuessingPassword::class,
+    ],
+
+    // Record Laravel's own auth events: Illuminate\Auth\Events\Failed (a
+    // wrong password through a guard, type `login`) and Lockout (the login
+    // rate limiter, a 429). An app whose sign-in does not go through a
+    // guard uses the RecordFailedAuthentication middleware instead.
+    'record_auth_events' => true,
+
+    // Attempt types that are recorded but never count as guesses: neither
+    // the detector nor the suspicious-activity report looks at them.
+    'ignored_types' => [],
+
+    // Attempts older than this are deleted by `model:prune` (daily).
+    'retention_days' => (int) env('SECURITY_RETENTION_DAYS', 90),
+
+    // IPs and CIDR ranges that are never blocked, automatically or by hand,
+    // comma-separated: the admins' office, and above all the gateway — if
+    // trusted proxies were ever misconfigured every request would appear to
+    // come from it, and one attacker would lock everybody out.
+    'never_block_ips' => array_values(array_filter(array_map(
+        trim(...),
+        explode(',', (string) env('SECURITY_NEVER_BLOCK_IPS', '')),
+    ))),
+
+    // The models, which the app may extend (casts, relations, factories).
+    // `user` defaults to the model of the `users` auth provider.
+    'models' => [
+        'access_block'           => AccessBlock::class,
+        'authentication_attempt' => AuthenticationAttempt::class,
+        'user'                   => null,
+    ],
+
+    // The type of the users table's key, for the account columns of the
+    // published migrations: ulid, uuid or id.
+    'user_key_type' => 'ulid',
+
+    'tables' => [
+        'access_blocks'           => 'access_blocks',
+        'authentication_attempts' => 'authentication_attempts',
+    ],
+
+];
