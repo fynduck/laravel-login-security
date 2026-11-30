@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2026-11-30)
 
 ### Added
 - Successful sign-ins are recorded in a new `sign_ins` table (migration `create_sign_ins_table`), with the device, country, city and coordinates.
