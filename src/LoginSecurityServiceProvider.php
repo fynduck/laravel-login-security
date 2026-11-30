@@ -4,14 +4,18 @@ namespace Fynduck\LoginSecurity;
 
 use Fynduck\LoginSecurity\Console\UnblockAccess;
 use Fynduck\LoginSecurity\Contracts\AttemptSubjectResolver;
+use Fynduck\LoginSecurity\Contracts\GeoLocator;
 use Fynduck\LoginSecurity\Contracts\SignInHistory;
 use Fynduck\LoginSecurity\Defaults\EmailFromRequest;
-use Fynduck\LoginSecurity\Defaults\EveryIpIsNew;
+use Fynduck\LoginSecurity\Defaults\SignInsTable;
+use Fynduck\LoginSecurity\Geolocation\MmdbGeoLocator;
+use Fynduck\LoginSecurity\Geolocation\NullGeoLocator;
 use Fynduck\LoginSecurity\Http\Middleware\EnsureIpIsNotBlocked;
 use Fynduck\LoginSecurity\Http\Middleware\RecordFailedAuthentication;
 use Fynduck\LoginSecurity\Listeners\EndAccountAlert;
 use Fynduck\LoginSecurity\Listeners\RecordFailedSignIn;
 use Fynduck\LoginSecurity\Listeners\RecordLockout;
+use Fynduck\LoginSecurity\Listeners\RecordSignIn;
 use Fynduck\LoginSecurity\Listeners\RefuseBlockedAccount;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
@@ -27,15 +31,21 @@ use Illuminate\Support\ServiceProvider;
 class LoginSecurityServiceProvider extends ServiceProvider
 {
     /**
-     * Defaults the app may rebind: every IP is new (the tight rules apply),
-     * and the subject of a request is its `email` field.
+     * Defaults the app may rebind: the sign_ins table is the sign-in
+     * history, the subject of a request is its `email` field, and a
+     * configured .mmdb file locates IP addresses.
      */
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/login-security.php', 'login-security');
 
-        $this->app->bindIf(SignInHistory::class, EveryIpIsNew::class);
+        $this->app->bindIf(SignInHistory::class, SignInsTable::class);
         $this->app->bindIf(AttemptSubjectResolver::class, EmailFromRequest::class);
+        $this->app->singletonIf(GeoLocator::class, static function (): GeoLocator {
+            $databasePath = config('login-security.geolocation.database_path');
+
+            return is_string($databasePath) && is_file($databasePath) ? new MmdbGeoLocator($databasePath) : new NullGeoLocator;
+        });
     }
 
     public function boot(): void
@@ -46,6 +56,10 @@ class LoginSecurityServiceProvider extends ServiceProvider
 
         Event::listen(Validated::class, RefuseBlockedAccount::class);
         Event::listen(Login::class, EndAccountAlert::class);
+
+        if (config('login-security.record_sign_ins')) {
+            Event::listen(Login::class, RecordSignIn::class);
+        }
 
         if (config('login-security.record_auth_events')) {
             Event::listen(Failed::class, RecordFailedSignIn::class);

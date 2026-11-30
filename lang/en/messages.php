@@ -8,6 +8,10 @@ return [
     'new_ip_block_reason'        => ':attempts wrong passwords for :email in :minutes minutes from an IP address it never signed in from.',
     'account_alert_block_reason' => 'Wrong password for :email while it was on alert after failed sign-ins from another IP address.',
     'unblocked'                  => '{0} No active block on :target.|{1} Lifted 1 block on :target.|[2,*] Lifted :count blocks on :target.',
+    'new_device'                 => 'New device: :device.',
+    'new_ip_address'             => 'New IP address: :ip.',
+    'new_country'                => 'New country: :country.',
+    'impossible_travel'          => ':distance km from the previous sign-in (:from) in :minutes minutes.',
     'unknown_target'             => 'No account uses :target, and it is not an IP address.',
 
 ];

@@ -2,7 +2,7 @@
 
 Failed sign-in recording, brute-force detection and IP/account blocks for Laravel.
 
-The package records every failed, throttled or blocked sign-in. It blocks an IP that keeps guessing, and it lets an admin block an IP or an account. It sends no mail and revokes no session. When a block is set, it dispatches an `AccessBlocked` event, and your app decides what to do with it.
+The package records every failed, throttled or blocked sign-in. It blocks an IP that keeps guessing, and it lets an admin block an IP or an account. It also records every successful sign-in, and flags one from a new device, IP address or country, or from too far away to have travelled since the last one. It sends no mail and revokes no session. When a block is set, it dispatches an `AccessBlocked` event, and your app decides what to do with it.
 
 It is extra security. Your app wires it in at a few known places, and removing it means undoing exactly those (see "Removing it").
 
@@ -16,6 +16,7 @@ MIT licensed (see [LICENSE](LICENSE)).
 - [Middleware](#middleware)
 - [Standard Laravel sign-in](#standard-laravel-sign-in)
 - [Your own sign-in (an API, JWT)](#your-own-sign-in-an-api-jwt)
+- [Suspicious sign-ins](#suspicious-sign-ins)
 - [Turning it off](#turning-it-off)
 - [Removing it](#removing-it)
 - [Configuration](#configuration)
@@ -50,7 +51,7 @@ MIT licensed (see [LICENSE](LICENSE)).
    php artisan vendor:publish --tag=login-security-migrations
    ```
 
-   In `config/login-security.php`, set `user_key_type` to the type of your `users.id`: `ulid` (the default), `uuid` or `id`. If your user model is not the `users` auth provider's model, also set `models.user`. Then run `php artisan migrate`.
+   This publishes three migrations: `access_blocks`, `authentication_attempts` and `sign_ins`. In `config/login-security.php`, set `user_key_type` to the type of your `users.id`: `ulid` (the default), `uuid` or `id`. If your user model is not the `users` auth provider's model, also set `models.user`. Then run `php artisan migrate`.
 
 3. **User model:** add the `HasAccessBlocks` trait. It gives `$user->isBlocked()` and the `activeAccessBlocks` relation, for admin lists to eager load.
 
@@ -80,7 +81,9 @@ MIT licensed (see [LICENSE](LICENSE)).
 
 6. **Trusted proxies:** IP blocks rely on `$request->ip()`. Behind a load balancer or a gateway, configure `trustProxies` in `bootstrap/app.php`. Otherwise every request appears to come from the proxy, and one attacker gets everyone blocked. Also put the proxy's address in `SECURITY_NEVER_BLOCK_IPS`.
 
-7. **Optional:**
+7. **Geolocation** (recommended): download a city database so sign-ins get a country and coordinates. See [Suspicious sign-ins](#suspicious-sign-ins).
+
+8. **Optional:**
    - bind your own `SignInHistory` if you keep one (see [What the app can bind](#what-the-app-can-bind));
    - listen to `AccessBlocked` to mail your admins about automatic blocks;
    - extend the models (enum casts, factories, relations) and set them in `login-security.models`;
@@ -169,15 +172,59 @@ If the sign-in does not go through a guard, the auth events are not fired for yo
 
 3. **Refuse blocked accounts and end alerts.** Either fire the events as a guard would (`event(new Validated('api', $user))` before you issue anything, and `event(new Login('api', $user, false))` after a fresh sign-in), or call `$user->isBlocked()` and `AccountAlert::clear($userId)` yourself.
 
-4. **Bind `AttemptSubjectResolver`** if a flow identifies the account by something other than an `email` field, such as a two-factor challenge token or a refresh token (see [What the app can bind](#what-the-app-can-bind)).
+4. **Record successful sign-ins** yourself: call `SignInRecorder::record($user, $request)` after a fresh sign-in (not on a token refresh), and set `record_sign_ins` to `false`.
 
-5. **List types that are not guesses** in `ignored_types`: for example `refresh`, if signed-out clients routinely send expired refresh tokens.
+5. **Bind `AttemptSubjectResolver`** if a flow identifies the account by something other than an `email` field, such as a two-factor challenge token or a refresh token (see [What the app can bind](#what-the-app-can-bind)).
+
+6. **List types that are not guesses** in `ignored_types`: for example `refresh`, if signed-out clients routinely send expired refresh tokens.
+
+## Suspicious sign-ins
+
+Every successful sign-in is stored in `sign_ins`, with:
+- the IP address and User-Agent;
+- the device ("Chrome on Windows");
+- the country, city and coordinates, when a geolocation database is configured;
+- how suspicious it was.
+
+It is then compared with the account's earlier sign-ins. Sign-ins the owner denied don't count as earlier ones.
+
+| Check | Flags | Default score |
+|---|---|---|
+| `NewDevice` | a browser and platform the account never used | 25 |
+| `NewIpAddress` | an IP address it never signed in from | 10 |
+| `NewCountry` | a country it never signed in from | 30 |
+| `ImpossibleTravel` | the previous located sign-in is at least `min_distance_km` away, reached faster than `max_speed_kmh` | 40 |
+
+The scores of the checks that flag a sign-in add up, capped at 100. The total gives the risk level: `low` below 25, `medium` from 25 and `high` from 70 (`login-security.risk_levels`). So a new device or a new country alone is `medium`, and a new IP alone is `low`. An account's first sign-in is never flagged.
+
+From `medium` up, the package dispatches `Events\SuspiciousSignInDetected`; `$event->signIn->reasons` lists each check, reason and score. Listen to it to email the user or alert an admin. It is dispatched in the sign-in request, so queue slow listeners.
+
+**Recording.** A sign-in through a guard is recorded from Laravel's `Login` event (`record_sign_ins`, on by default). Sessions restored from the "remember me" cookie are skipped. An app with its own sign-in calls `SignInRecorder::record($user, $request)` (see [Your own sign-in](#your-own-sign-in-an-api-jwt)).
+
+**Your own check:** implement `Fynduck\LoginSecurity\Contracts\SignInCheck`, whose `evaluate(SignIn $signIn)` returns a reason or `null`, and add it to `login-security.sign_in_checks` with its score. `SignIn::query()->earlierThan($signIn)` gives the account's earlier, non-denied sign-ins.
+
+### Geolocation
+
+Locations come from a local city database in MaxMind's `.mmdb` format, so no IP address leaves your server. Without one, no location is known, and `NewCountry` and `ImpossibleTravel` pass. Private and reserved addresses are never looked up.
+
+- **DB-IP "IP to City Lite"** (free, no account, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): download it monthly from https://db-ip.com/db/download/ip-to-city-lite, for example:
+
+  ```bash
+  curl -sSL "https://download.db-ip.com/free/dbip-city-lite-$(date +%Y-%m).mmdb.gz" | gunzip > storage/app/private/dbip-city-lite.mmdb
+  ```
+
+  Its license requires visible credit wherever you show the location, for example in an email: `IP Geolocation by <a href="https://db-ip.com">DB-IP</a>`.
+- **MaxMind GeoLite2 City or GeoIP2 City** work the same way (account and license key, `geoipupdate`).
+
+Point `SECURITY_GEOLOCATION_DATABASE` at the file. The file is opened on the first lookup of a process. Bind your own `Contracts\GeoLocator` for another source.
+
+Accuracy is about the city at best, so `ImpossibleTravel` ignores distances under `min_distance_km` (300 by default).
 
 ## Turning it off
 
 `SECURITY_ENABLED=false` (`login-security.enabled`) keeps the package installed but inactive:
 
-- nothing is recorded;
+- nothing is recorded, failed or successful;
 - `EnsureIpIsNotBlocked` lets every IP through;
 - nothing is blocked automatically;
 - a blocked account is not refused;
@@ -210,13 +257,19 @@ Undo each step of "Add it to your project", then remove the package:
 | `account_alert_block_duration_minutes` | `SECURITY_ACCOUNT_ALERT_BLOCK_DURATION_MINUTES` | `180` | How long an IP is blocked for one wrong password on an account on alert. |
 | `never_block_ips` | `SECURITY_NEVER_BLOCK_IPS` | none | IPs and CIDR ranges, comma-separated, that are never blocked or turned away. |
 | `retention_days` | `SECURITY_RETENTION_DAYS` | `90` | Attempts older than this are pruned. |
+| `geolocation.database_path` | `SECURITY_GEOLOCATION_DATABASE` | none | The `.mmdb` city database (see [Geolocation](#geolocation)). |
+| `sign_in_retention_days` | `SECURITY_SIGN_IN_RETENTION_DAYS` | `365` | Sign-ins older than this are pruned. |
+| `record_sign_ins` | — | `true` | Record sign-ins from Laravel's `Login` event. |
+| `sign_in_checks` | — | the four checks | Check class => score (see [Suspicious sign-ins](#suspicious-sign-ins)). |
+| `risk_levels.medium`, `risk_levels.high` | — | `25`, `70` | The lowest score of each risk level. |
+| `impossible_travel.max_speed_kmh`, `impossible_travel.min_distance_km` | — | `900`, `300` | When travel counts as impossible. |
 | `rules` | — | the three rules | Detection rules, in order (see [Detection rules](#detection-rules)). |
 | `ignored_types` | — | `[]` | Attempt types that are recorded but never count as guesses. |
 | `record_auth_events` | — | `true` | Record Laravel's `Failed` and `Lockout` events. |
-| `models.access_block`, `models.authentication_attempt` | — | the package's models | Your subclasses, if you extend them. |
+| `models.access_block`, `models.authentication_attempt`, `models.sign_in` | — | the package's models | Your subclasses, if you extend them. |
 | `models.user` | — | the `users` auth provider's model | The user model. |
 | `user_key_type` | — | `ulid` | `ulid`, `uuid` or `id`: the user key columns of the published migrations. |
-| `tables.access_blocks`, `tables.authentication_attempts` | — | the same names | Table names. |
+| `tables.access_blocks`, `tables.authentication_attempts`, `tables.sign_ins` | — | the same names | Table names. |
 
 Three keys are not read by the package. They are there for your app:
 
@@ -252,7 +305,8 @@ A wrong password is a failed attempt of type `login` with an email address.
 
 | Contract | Default | Bind your own when |
 |---|---|---|
-| `Fynduck\LoginSecurity\Contracts\SignInHistory` | `EveryIpIsNew`: no history, so every IP counts as new and the strict new-IP rule always applies | you keep a sign-in history and want known IPs held to the looser limits |
+| `Fynduck\LoginSecurity\Contracts\SignInHistory` | `SignInsTable`: an IP is known to an account once it has a recorded, non-denied sign-in from it (`EveryIpIsNew` is still available, and treats every IP as new) | you keep your own sign-in history (auth-style apps whose sessions are refresh tokens, for example) |
+| `Fynduck\LoginSecurity\Contracts\GeoLocator` | `MmdbGeoLocator` when `geolocation.database_path` names a file, else `NullGeoLocator` | your locations come from somewhere else |
 | `Fynduck\LoginSecurity\Contracts\AttemptSubjectResolver` | `EmailFromRequest`: the request's `email` field, lowercased, and the user with that email | a flow identifies the account by something else (used by `RecordFailedAuthentication` and the `Lockout` listener) |
 
 Bind them in a service provider:
@@ -264,6 +318,8 @@ public array $bindings = [
 ```
 
 ## Events
+
+`Fynduck\LoginSecurity\Events\SuspiciousSignInDetected` is dispatched for a `medium` or `high` sign-in (see [Suspicious sign-ins](#suspicious-sign-ins)).
 
 `Fynduck\LoginSecurity\Events\AccessBlocked` is dispatched for every block, automatic or manual, inside the transaction that writes it. A listener that throws therefore rolls the block back. Typical listeners:
 
@@ -280,12 +336,15 @@ public array $bindings = [
 
 ## Models and pruning
 
-The package's models are `Fynduck\LoginSecurity\Models\AccessBlock` and `AuthenticationAttempt`. On `AuthenticationAttempt`, `type` and `reason` are plain strings. Extend the models to cast them to your own enums, or to add factories and relations. Then set your subclasses in `login-security.models`.
+The package's models are `Fynduck\LoginSecurity\Models\AccessBlock`, `AuthenticationAttempt` and `SignIn`. On `AuthenticationAttempt`, `type` and `reason` are plain strings. Extend the models to cast them to your own enums, or to add factories and relations. Then set your subclasses in `login-security.models`.
 
-Attempts are pruned after `retention_days` (`MassPrunable`). `model:prune` only scans `app/Models`, so either extend `AuthenticationAttempt` there, or schedule it explicitly:
+Attempts are pruned after `retention_days` and sign-ins after `sign_in_retention_days` (`MassPrunable`). `model:prune` only scans `app/Models`, so either extend the models there, or schedule them explicitly:
 
 ```php
-Schedule::command('model:prune', ['--model' => [\Fynduck\LoginSecurity\Models\AuthenticationAttempt::class]])->daily();
+Schedule::command('model:prune', ['--model' => [
+    \Fynduck\LoginSecurity\Models\AuthenticationAttempt::class,
+    \Fynduck\LoginSecurity\Models\SignIn::class,
+]])->daily();
 ```
 
 ## Translations
@@ -303,4 +362,4 @@ composer install
 composer test
 ```
 
-The tests run with Orchestra Testbench on SQLite in memory.
+The tests run with Orchestra Testbench on SQLite in memory. To also test a real geolocation database, set `LOGIN_SECURITY_TEST_MMDB` to its path. `composer lint` formats the code with Pint.

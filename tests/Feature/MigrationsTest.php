@@ -35,6 +35,7 @@ class MigrationsTest extends TestCase
             'login-security.user_key_type'                  => $userKeyType,
             'login-security.tables.access_blocks'           => 'blocks',
             'login-security.tables.authentication_attempts' => 'attempts',
+            'login-security.tables.sign_ins'                => 'sign_in_history',
         ]);
 
         Schema::create('accounts_' . $userKeyType, static function (Blueprint $table) use ($userKeyType): void {
@@ -56,6 +57,7 @@ class MigrationsTest extends TestCase
 
         $this->assertTrue(Schema::hasColumns('blocks', ['user_id', 'blocked_by', 'unblocked_by']));
         $this->assertTrue(Schema::hasColumn('attempts', 'user_id'));
+        $this->assertTrue(Schema::hasColumn('sign_in_history', 'user_id'));
 
         DB::table('blocks')->insert(['id' => '01JD0000000000000000000001', 'type' => 'user', 'user_id' => $userId, 'source' => 'manual']);
         $this->assertSame(1, DB::table('blocks')->where('user_id', $userId)->count());
