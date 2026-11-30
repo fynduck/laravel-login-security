@@ -20,7 +20,7 @@ class SuspiciousActivityReport
     /**
      * More rows than an admin can act on is a gateway problem, not a list.
      */
-    private const int LIMIT = 200;
+    private const LIMIT = 200;
 
     /**
      * @return list<array<string, mixed>>

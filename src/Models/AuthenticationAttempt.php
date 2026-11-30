@@ -26,7 +26,7 @@ class AuthenticationAttempt extends Model
     use AuthenticationAttemptHelpers;
     use HasUlids;
 
-    public const null UPDATED_AT = null;
+    public const UPDATED_AT = null;
 
     protected $fillable = [
         'type',

@@ -16,7 +16,7 @@ final class LoginSecurity
      * The attempt type of a password sign-in: the one the per-account rules
      * count, and the one the Failed/Lockout listeners record.
      */
-    public const string PASSWORD_ATTEMPT_TYPE = 'login';
+    public const PASSWORD_ATTEMPT_TYPE = 'login';
 
     /**
      * login-security.enabled: read on every call, so a test or a config

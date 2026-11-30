@@ -3,7 +3,6 @@
 namespace Fynduck\LoginSecurity\Models\Concerns;
 
 use Fynduck\LoginSecurity\Enums\AccessBlockType;
-use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -16,8 +15,7 @@ trait AccessBlockScopes
      *
      * @param  Builder<static>  $query
      */
-    #[Scope]
-    protected function active(Builder $query): void
+    public function scopeActive(Builder $query): void
     {
         $query
             ->whereNull('unblocked_at')
@@ -29,8 +27,7 @@ trait AccessBlockScopes
      *
      * @param  Builder<static>  $query
      */
-    #[Scope]
-    protected function onIpAddress(Builder $query, string $ipAddress): void
+    public function scopeOnIpAddress(Builder $query, string $ipAddress): void
     {
         $query->where('type', AccessBlockType::Ip)->where('ip_address', $ipAddress);
     }
