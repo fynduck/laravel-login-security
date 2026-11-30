@@ -34,9 +34,6 @@ trait SignInHelpers
         return $this->latitude !== null && $this->longitude !== null;
     }
 
-    /**
-     * "Chisinau, MD", "MD", or null when the location is unknown.
-     */
     public function place(): ?string
     {
         if ($this->country_code === null) {
