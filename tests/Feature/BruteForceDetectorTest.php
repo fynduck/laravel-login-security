@@ -13,15 +13,18 @@ use Fynduck\LoginSecurity\Http\Middleware\EnsureIpIsNotBlocked;
 use Fynduck\LoginSecurity\Http\Middleware\RecordFailedAuthentication;
 use Fynduck\LoginSecurity\Models\AccessBlock;
 use Fynduck\LoginSecurity\Models\AuthenticationAttempt;
+use Fynduck\LoginSecurity\Models\SignIn;
 use Fynduck\LoginSecurity\Tests\TestCase;
 use Illuminate\Support\Facades\Event;
 
 /**
- * The three default rules, in their order, the allowlist, the ignored
+ * The four default rules, in their order, the allowlist, the ignored
  * types, and rules an app lists itself.
  */
 class BruteForceDetectorTest extends TestCase
 {
+    private const OWNER_IP = '192.0.2.44';
+
     protected function defineRoutes($router): void
     {
         $router->post('/sign-in', static fn () => response()->json(['message' => 'No.'], 401))
@@ -129,6 +132,68 @@ class BruteForceDetectorTest extends TestCase
         $accessBlock = AccessBlock::query()->sole();
         $this->assertSame('198.51.100.7', $accessBlock->ip_address);
         $this->assertTrue($accessBlock->expires_at->between(now()->addMinutes(179), now()->addMinutes(181)));
+    }
+
+    public function test_a_wrong_password_from_an_ip_the_owner_signs_in_from_is_not_blocked_while_on_alert(): void
+    {
+        $user = $this->createUser();
+        SignIn::query()->create(['user_id' => $user->id, 'ip_address' => self::OWNER_IP]);
+        resolve(AccountAlert::class)->raise($user->id, self::ATTACKER_IP, 60);
+
+        $this->fromIp(self::OWNER_IP)->postJson('/sign-in', ['email' => 'victim@example.com'])->assertUnauthorized();
+
+        $this->assertDatabaseCount('access_blocks', 0);
+    }
+
+    public function test_an_ip_whose_only_sign_in_was_denied_is_still_blocked_while_on_alert(): void
+    {
+        $user = $this->createUser();
+        SignIn::query()->create(['user_id' => $user->id, 'ip_address' => self::OWNER_IP, 'denied_at' => now()]);
+        resolve(AccountAlert::class)->raise($user->id, self::ATTACKER_IP, 60);
+
+        $this->fromIp(self::OWNER_IP)->postJson('/sign-in', ['email' => 'victim@example.com']);
+
+        $this->assertSame(self::OWNER_IP, AccessBlock::query()->sole()->ip_address);
+    }
+
+    public function test_wrong_passwords_spread_over_new_ips_exhaust_the_account_budget(): void
+    {
+        $user = $this->createUser();
+        config(['login-security.new_ip_block_attempts' => 5, 'login-security.account_alert_attempts' => 10]);
+
+        foreach (['198.51.100.1', '198.51.100.2'] as $ipAddress) {
+            foreach (range(1, 4) as $attempt) {
+                $this->fromIp($ipAddress)->postJson('/sign-in', ['email' => 'victim@example.com']);
+            }
+        }
+
+        $this->fromIp('198.51.100.3')->postJson('/sign-in', ['email' => 'victim@example.com']);
+        $this->assertDatabaseCount('access_blocks', 0);
+
+        $this->fromIp('198.51.100.3')->postJson('/sign-in', ['email' => 'victim@example.com']);
+
+        $accessBlock = AccessBlock::query()->sole();
+        $this->assertSame('198.51.100.3', $accessBlock->ip_address);
+        $this->assertSame('10 wrong passwords for victim@example.com in 60 minutes from several IP addresses.', $accessBlock->reason);
+        $this->assertTrue($accessBlock->expires_at->between(now()->addMinutes(59), now()->addMinutes(61)));
+        $this->assertSame('198.51.100.3', resolve(AccountAlert::class)->raisedFrom($user->id));
+
+        $this->fromIp('198.51.100.4')->postJson('/sign-in', ['email' => 'victim@example.com']);
+        $this->assertSame(2, AccessBlock::query()->count());
+    }
+
+    public function test_the_account_budget_never_blocks_an_ip_the_owner_signs_in_from(): void
+    {
+        $user = $this->createUser();
+        SignIn::query()->create(['user_id' => $user->id, 'ip_address' => self::OWNER_IP]);
+        config(['login-security.account_alert_attempts' => 3]);
+
+        foreach (range(1, 5) as $attempt) {
+            $this->fromIp(self::OWNER_IP)->postJson('/sign-in', ['email' => 'victim@example.com']);
+        }
+
+        $this->assertDatabaseCount('access_blocks', 0);
+        $this->assertNull(resolve(AccountAlert::class)->raisedFrom($user->id));
     }
 
     public function test_an_app_lists_its_own_rules(): void

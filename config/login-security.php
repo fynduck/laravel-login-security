@@ -3,6 +3,7 @@
 use Fynduck\LoginSecurity\Models\AccessBlock;
 use Fynduck\LoginSecurity\Models\AuthenticationAttempt;
 use Fynduck\LoginSecurity\Models\SignIn;
+use Fynduck\LoginSecurity\Rules\AccountGuessedFromManyIps;
 use Fynduck\LoginSecurity\Rules\AccountOnAlert;
 use Fynduck\LoginSecurity\Rules\NewIpGuessingPassword;
 use Fynduck\LoginSecurity\Rules\TooManyFailuresFromIp;
@@ -29,8 +30,14 @@ return [
     | app's own rate limiter), and `new_ip_block_attempts` wrong passwords
     | inside `block_window_minutes` block it for
     | `new_ip_block_duration_minutes` and put the account on alert for as
-    | long: one wrong password from any other IP then blocks that IP for
-    | `account_alert_block_duration_minutes`.
+    | long: one wrong password from any other IP the account never signed in
+    | from then blocks that IP for `account_alert_block_duration_minutes`.
+    |
+    | The account also has a budget across IPs: once it has
+    | `account_alert_attempts` wrong passwords from all IPs together inside
+    | `block_window_minutes`, the next one from an IP it never signed in
+    | from blocks that IP and puts the account on alert the same way. An IP
+    | the account signs in from is never blocked by an alert.
     |
     */
 
@@ -47,6 +54,7 @@ return [
     'new_ip_block_attempts'                => (int) env('SECURITY_NEW_IP_BLOCK_ATTEMPTS', 5),
     'new_ip_block_duration_minutes'        => (int) env('SECURITY_NEW_IP_BLOCK_DURATION_MINUTES', 60),
     'account_alert_block_duration_minutes' => (int) env('SECURITY_ACCOUNT_ALERT_BLOCK_DURATION_MINUTES', 60 * 3),
+    'account_alert_attempts'               => (int) env('SECURITY_ACCOUNT_ALERT_ATTEMPTS', 10),
 
     // BruteForceDetector's rules, in order: the first one an IP breaks
     // blocks it (Contracts\DetectionRule).
@@ -54,6 +62,7 @@ return [
         TooManyFailuresFromIp::class,
         AccountOnAlert::class,
         NewIpGuessingPassword::class,
+        AccountGuessedFromManyIps::class,
     ],
 
     // Record Laravel's own auth events: Illuminate\Auth\Events\Failed (a
