@@ -336,11 +336,12 @@ Undo each step of "Add it to your project", then remove the package:
 |---|---|---|---|
 | `enabled` | `SECURITY_ENABLED` | `true` | Off: the package does nothing (see [Turning it off](#turning-it-off)). |
 | `block_attempts` | `SECURITY_BLOCK_ATTEMPTS` | `10` | Failures from one IP that block it (`TooManyFailuresFromIp`). |
-| `block_window_minutes` | `SECURITY_BLOCK_WINDOW_MINUTES` | `60` | The window those failures are counted in; also used by `NewIpGuessingPassword`. |
+| `block_window_minutes` | `SECURITY_BLOCK_WINDOW_MINUTES` | `60` | The window those failures are counted in; also used by `NewIpGuessingPassword` and `AccountGuessedFromManyIps`. |
 | `block_duration_minutes` | `SECURITY_BLOCK_DURATION_MINUTES` | `1440` | How long that block lasts. |
 | `new_ip_block_attempts` | `SECURITY_NEW_IP_BLOCK_ATTEMPTS` | `5` | Wrong passwords for one account, from an IP it never signed in from, that block the IP. |
-| `new_ip_block_duration_minutes` | `SECURITY_NEW_IP_BLOCK_DURATION_MINUTES` | `60` | How long that block, and the account's alert, last. |
-| `account_alert_block_duration_minutes` | `SECURITY_ACCOUNT_ALERT_BLOCK_DURATION_MINUTES` | `180` | How long an IP is blocked for one wrong password on an account on alert. |
+| `new_ip_block_duration_minutes` | `SECURITY_NEW_IP_BLOCK_DURATION_MINUTES` | `60` | How long that block, and the account's alert, last (also for `AccountGuessedFromManyIps`). |
+| `account_alert_block_duration_minutes` | `SECURITY_ACCOUNT_ALERT_BLOCK_DURATION_MINUTES` | `180` | How long an IP the account never signed in from is blocked for one wrong password on an account on alert. |
+| `account_alert_attempts` | `SECURITY_ACCOUNT_ALERT_ATTEMPTS` | `10` | Wrong passwords for one account from all IPs together, in `block_window_minutes`, after which the next one from an IP it never signed in from blocks that IP and puts the account on alert (`AccountGuessedFromManyIps`). |
 | `never_block_ips` | `SECURITY_NEVER_BLOCK_IPS` | none | IPs and CIDR ranges, comma-separated, that are never blocked or turned away. |
 | `retention_days` | `SECURITY_RETENTION_DAYS` | `90` | Attempts older than this are pruned. |
 | `geolocation.database_path` | `SECURITY_GEOLOCATION_DATABASE` | none | The `.mmdb` city database (see [Geolocation](#geolocation)). |
@@ -353,7 +354,7 @@ Undo each step of "Add it to your project", then remove the package:
 | `suspicious_sign_in_responses.ip_block_duration_minutes` | — | `1440` | How long such an IP block lasts. |
 | `denied_sign_in_responses.block_ip`, `.block_account` | — | `false` | What `DenySignIn` also blocks. |
 | `denied_sign_in_responses.ip_block_duration_minutes` | — | `1440` | How long that IP block lasts. |
-| `rules` | — | the three rules | Detection rules, in order (see [Detection rules](#detection-rules)). |
+| `rules` | — | the four rules | Detection rules, in order (see [Detection rules](#detection-rules)). |
 | `ignored_types` | — | `[]` | Attempt types that are recorded but never count as guesses. |
 | `record_auth_events` | — | `true` | Record Laravel's `Failed` and `Lockout` events. |
 | `models.access_block`, `models.authentication_attempt`, `models.sign_in` | — | the package's models | Your subclasses, if you extend them. |
@@ -380,8 +381,9 @@ The detector skips an attempt when:
 | Rule | Blocks |
 |---|---|
 | `TooManyFailuresFromIp` | An IP with `block_attempts` failures of any type in `block_window_minutes`, for `block_duration_minutes`. |
-| `AccountOnAlert` | Any IP other than the one that raised the alert, after one wrong password for an account on alert, for `account_alert_block_duration_minutes`. |
+| `AccountOnAlert` | Any IP the account never signed in from (`SignInHistory`), other than the one that raised the alert, after one wrong password for an account on alert, for `account_alert_block_duration_minutes`. An IP the owner signs in from is left to the other rules, so a typo there does not lock the owner out. |
 | `NewIpGuessingPassword` | An IP the account never signed in from (`SignInHistory`), after `new_ip_block_attempts` wrong passwords in `block_window_minutes`, for `new_ip_block_duration_minutes`. It also puts the account on alert for as long. |
+| `AccountGuessedFromManyIps` | An IP the account never signed in from, after one wrong password once the account has `account_alert_attempts` wrong passwords from all IPs together in `block_window_minutes`, for `new_ip_block_duration_minutes`. It also puts the account on alert for as long, so guesses spread over many IPs still run out. |
 
 A wrong password is a failed attempt of type `login` with an email address.
 

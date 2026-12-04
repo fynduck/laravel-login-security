@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `AccountOnAlert` no longer blocks an IP the account has signed in from (`SignInHistory`). One typo by the owner at home, while the account was on alert, used to block that IP for `account_alert_block_duration_minutes`. Bind `EveryIpIsNew` for the old behaviour.
+
+### Added
+- A per-account budget across IPs: the new rule `AccountGuessedFromManyIps` blocks an IP the account never signed in from, and puts the account on alert, once the account has `account_alert_attempts` (`SECURITY_ACCOUNT_ALERT_ATTEMPTS`, default `10`) wrong passwords from all IPs together in `block_window_minutes`. Guesses spread over many IPs, each under `new_ip_block_attempts`, no longer go on unchecked.
+
+### Upgrading
+- If you published the config, add `account_alert_attempts` and append `AccountGuessedFromManyIps::class` to `rules`.
+
 ## v0.2.1
 
 ### Fixed

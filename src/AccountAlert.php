@@ -6,10 +6,12 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * An account whose password was guessed at from a new IP until that IP got
- * blocked (Rules\NewIpGuessingPassword). While the alert lasts — as long as
- * that block — a single failed password from any other IP blocks that IP
- * too (Rules\AccountOnAlert), so switching addresses does not buy an
- * attacker fresh guesses. The owner, who has the password, signs in at the
+ * blocked (Rules\NewIpGuessingPassword), or from many IPs past the
+ * account's budget (Rules\AccountGuessedFromManyIps). While the alert
+ * lasts — as long as that block — a single failed password from any other
+ * IP the account never signed in from blocks that IP too
+ * (Rules\AccountOnAlert), so switching addresses does not buy an attacker
+ * fresh guesses. The owner, who has the password, signs in at the
  * first try, and the app ends the alert then (clear()).
  */
 class AccountAlert
